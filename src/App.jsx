@@ -14,6 +14,7 @@ import Discoveries from "./pages/Discoveries";
 import DiscoveryDetails from "./pages/DiscoveryDetails";
 import Quiz from "./pages/Quiz";
 import Gallery from "./pages/Gallery";
+import SolarSystem from "./pages/SolarSystem";
 
 function App() {
   return (
@@ -30,10 +31,10 @@ function App() {
 
   <Route path="/explore" element={<div>Explore</div>} />
 
-  <Route
-    path="/solar-system"
-    element={<div>Solar System</div>}
-  />
+     <Route
+  path="/solar-system"
+  element={<SolarSystem />}
+/>
 
   <Route
   path="/space-missions"
