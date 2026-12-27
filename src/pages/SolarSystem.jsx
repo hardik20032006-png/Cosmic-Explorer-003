@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { createTravellers, rockGeometry } from "./Travellers.js";
 
 const RAD = Math.PI / 180;
 const EPS = 23.4393 * RAD;
@@ -36,6 +37,23 @@ const BODIES = [
     [30.06992276,0.00859048,1.77004347,-55.12002969,44.96476227,131.78422574, 0.00026291,5.105e-5,0.00035372,218.45945325,-0.32241464,-0.00508664]),
 ];
 
+BODIES.push(body("Pluto", "pluto.jpg", 1188.3, 0, 132.99, -6.16, 153.29, 122.5, 0.013, 0.62, -229, 5,
+  [39.48211675,0.2488273,17.14001206,238.92903833,224.06891629,110.30393684, -0.00031596,5.17e-5,4.818e-5,145.20780515,-0.04062942,-0.01183482]));
+
+// Moons: distance km, degrees per day, starting angle, days offset, display orbit (in parent radii)
+const moonOf = (parent, name, radius, mass, g, temp, km, rate, L0, t0, orbitR, min = 0) => {
+  const host = BODIES.find((b) => b.name === parent);
+  return { ...body(name, `${name.toLowerCase()}.jpg`, radius, name === "Phobos" ? 0.25 : 0, host.ra, host.dec, 8640 / rate, 0, mass, g, temp, 0), parent, host, km, rate, L0, t0, orbitR, min };
+};
+BODIES.push(
+  moonOf("Mars", "Phobos", 11.3, 1.07e-8, 0.0057, -40, 9376, 1128.844, 35, 0, 1.8, 0.09),
+  moonOf("Mars", "Deimos", 6.2, 1.5e-9, 0.003, -40, 23463, 285.162, 200, 0, 2.7, 0.07),
+  moonOf("Jupiter", "Io", 1821.6, 0.089, 1.8, -143, 421800, 203.48895579, 106.07719, 8544.5, 1.6),
+  moonOf("Jupiter", "Europa", 1560.8, 0.048, 1.31, -160, 671100, 101.374724735, 175.73161, 8544.5, 2.1),
+  moonOf("Jupiter", "Ganymede", 2634.1, 0.148, 1.43, -163, 1070400, 50.317609207, 120.55883, 8544.5, 2.7),
+  moonOf("Jupiter", "Callisto", 2410.3, 0.108, 1.24, -139, 1882700, 21.571071177, 84.44459, 8544.5, 3.5)
+);
+
 // Ecliptic coordinates to three.js (y is up)
 const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -63,10 +81,19 @@ function moonKm(d) {
   return toScene(r * Math.cos(lat) * Math.cos(lon), r * Math.cos(lat) * Math.sin(lon), r * Math.sin(lat));
 }
 
-const sizeOf = (b, real) => real ? (b.radius / AU_KM) * 100 : b.name === "Sun" ? 5 : 0.7 * Math.sqrt(b.radius / 6371);
+const sizeOf = (b, real) => real ? (b.radius / AU_KM) * 100 : b.name === "Sun" ? 5 : Math.max(0.7 * Math.sqrt(b.radius / 6371), b.min || 0);
 const place = (au, real) => au.multiplyScalar(real ? 100 : 30 / Math.sqrt(au.length() || 1));
 const placeMoon = (km, real) => real ? km.multiplyScalar(100 / AU_KM) : km.setLength(2);
-const periodDays = (b) => b.name === "Moon" ? 27.32166 : (36525 * 360) / b.el[9];
+const periodDays = (b) => b.name === "Moon" ? 27.32166 : b.parent ? 360 / b.rate : (36525 * 360) / b.el[9];
+
+// A moon's position around its planet, in the planet's equator plane
+function moonAt(b, tilt, d, real) {
+  const n = new THREE.Vector3(0, 1, 0).applyQuaternion(tilt.quaternion);
+  const u = new THREE.Vector3(1, 0, 0).projectOnPlane(n).normalize();
+  const a = ((b.L0 + b.rate * (d + b.t0)) % 360) * RAD;
+  return u.multiplyScalar(Math.cos(a)).addScaledVector(n.cross(u), Math.sin(a))
+    .multiplyScalar(real ? (b.km * 100) / AU_KM : sizeOf(b.host, false) * b.orbitR);
+}
 
 const SPEEDS = [["Real time", 1 / 86400], ["1 minute/s", 1 / 1440], ["1 hour/s", 1 / 24], ["1 day/s", 1], ["10 days/s", 10], ["1 month/s", 30.4], ["1 year/s", 365.25]];
 
@@ -74,7 +101,7 @@ export default function SolarSystem() {
   const mountRef = useRef(null);
   const sim = useRef({ d: nowDays() });
   const api = useRef({});
-  const [ui, setUi] = useState({ speed: 3, dir: 1, paused: false, real: false, orbits: true, labels: true, belt: true, night: 0.08, exposure: 1 });
+  const [ui, setUi] = useState({ speed: 3, dir: 1, paused: false, real: false, orbits: true, labels: true, belt: true, night: 0.08, exposure: 1, zoom: 1 });
   const [selected, setSelected] = useState(null);
   const [missing, setMissing] = useState([]);
   const [days, setDays] = useState(sim.current.d);
@@ -98,7 +125,7 @@ export default function SolarSystem() {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x010208);
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.00001, 100000);
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.000001, 100000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.maxDistance = 20000;
@@ -112,11 +139,14 @@ export default function SolarSystem() {
       e.preventDefault();
       controls.enableZoom = false;
       const delta = THREE.MathUtils.clamp(e.deltaY * (e.deltaMode ? 16 : 1) * (e.ctrlKey ? 10 : 1), -150, 150);
-      const factor = Math.exp(delta * 0.0028);
+      const factor = Math.exp(delta * 0.0028 * s.zoom);
       if (fly) fly.toLen *= factor;
       else {
-        const name = delta < 0 && !card && pick(e, 60);
-        if (name && byName[name] !== focused) lock(byName[name]);
+        const name = delta < 0 && pick(e, 60);
+        if (name && byName[name] !== focused) {
+          if (!card) lock(byName[name]);
+          else if (byName[name].b.parent === card) return api.current.focus(name); // planet to its moon
+        }
         zoomGoal = clampDist((zoomGoal ?? camera.position.distanceTo(controls.target)) * factor);
       }
     }, { passive: false, capture: true, signal: listeners.signal });
@@ -133,6 +163,8 @@ export default function SolarSystem() {
     const sunlight = new THREE.PointLight(0xfff4e8, 3, 0, 0);
     const ambient = new THREE.AmbientLight(0xffffff, s.night);
     scene.add(sunlight, ambient);
+    const travellers = createTravellers(scene);
+    const rock = rockGeometry();
 
     const loader = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: "flipY" });
     let disposed = false;
@@ -151,7 +183,7 @@ export default function SolarSystem() {
       });
 
     // Sharper maps are loaded only for the body you are viewing, to save graphics memory
-    const hiPrefix = (name) => /uranus|neptune/.test(name) ? null : name.startsWith("venus") ? "4k_" : "8k_";
+    const hiPrefix = (name) => /uranus|neptune|pluto|io|europa|ganymede|callisto|phobos|deimos/.test(name) ? null : name.startsWith("venus") ? "4k_" : "8k_";
     const upgrade = (item) => item.slots.forEach((m) => {
       const prefix = hiPrefix(m.name);
       if (!prefix || m.hi || m.loading) return;
@@ -213,7 +245,7 @@ export default function SolarSystem() {
       const material = b.name === "Sun"
         ? new THREE.MeshBasicMaterial({ color: 0xffa52e })
         : new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 1, metalness: 0 });
-      const mesh = new THREE.Mesh(sphere, material);
+      const mesh = new THREE.Mesh(b.parent && b.radius < 20 ? rock : sphere, material);
       mesh.userData.name = b.name;
       const slots = [];
       const slot = (name, apply, color = true) => {
@@ -307,11 +339,12 @@ export default function SolarSystem() {
     scene.add(belt);
 
     function drawOrbits() {
-      items.forEach(({ b, orbit }) => {
+      items.forEach(({ b, orbit, tilt }) => {
         if (!orbit) return;
         const n = b.name === "Moon" ? 180 : 720;
         const points = Array.from({ length: n + 1 }, (_, k) => {
           const d = s.d + (k / n) * periodDays(b);
+          if (b.parent) return moonAt(b, tilt, d, s.real);
           return b.name === "Moon" ? placeMoon(moonKm(d), s.real) : place(planetAU(b.el, d), s.real);
         });
         orbit.geometry.dispose();
@@ -355,10 +388,10 @@ export default function SolarSystem() {
       let name = hit?.object.userData.name;
       if (!name) {
         let best = reach;
-        items.forEach(({ b, group }) => {
+        items.forEach(({ b, group, near }) => {
           const v = group.position.clone().project(camera);
           const px = Math.hypot(((v.x + 1) / 2) * r.width - (e.clientX - r.left), ((1 - v.y) / 2) * r.height - (e.clientY - r.top));
-          if (v.z < 1 && px < best) { best = px; name = b.name; }
+          if (near !== false && v.z < 1 && px < best) { best = px; name = b.name; }
         });
       }
       return name;
@@ -432,9 +465,16 @@ export default function SolarSystem() {
       if (rescaled || Math.abs(s.d - drawnAt) > 3650) { drawOrbits(); drawnAt = s.d; }
 
       const earthPos = place(planetAU(byName.Earth.b.el, s.d), s.real);
-      items.forEach(({ b, group, tilt, spin, mesh, extras, orbit, label }) => {
+      items.forEach((item) => {
+        const { b, group, tilt, spin, mesh, extras, orbit, label } = item;
         if (b.el) group.position.copy(b.name === "Earth" ? earthPos : place(planetAU(b.el, s.d), s.real));
-        if (b.name === "Moon") {
+        if (b.parent) {
+          const at = byName[b.parent].group.position;
+          group.position.copy(moonAt(b, tilt, s.d, s.real)).add(at);
+          orbit.position.copy(at);
+          const v = at.clone().sub(group.position).applyQuaternion(tilt.quaternion.clone().invert());
+          spin.rotation.y = Math.atan2(-v.z, v.x);
+        } else if (b.name === "Moon") {
           group.position.copy(placeMoon(moonKm(s.d), s.real)).add(earthPos);
           orbit.position.copy(earthPos);
           // Tidal lock: the same face always points at Earth
@@ -448,8 +488,10 @@ export default function SolarSystem() {
         const r = sizeOf(b, s.real);
         mesh.scale.set(r, r * (1 - b.flat), r);
         extras.forEach(([o, k]) => o.scale.setScalar(r * k));
-        if (orbit) orbit.visible = s.orbits;
-        label.visible = s.labels && card !== b.name && (b.name !== "Moon" || camera.position.distanceTo(earthPos) < (s.real ? 3 : 25));
+        // moons' names and orbits appear only when you are near their planet
+        item.near = !b.parent || camera.position.distanceTo(byName[b.parent].group.position) < sizeOf(b.host, s.real) * (s.real ? 150 : 22);
+        if (orbit) orbit.visible = s.orbits && item.near;
+        label.visible = item.near && s.labels && card !== b.name && (b.name !== "Moon" || camera.position.distanceTo(earthPos) < (s.real ? 3 : 25));
       });
 
       belt.visible = s.belt;
@@ -517,7 +559,9 @@ export default function SolarSystem() {
         }
       }
       controls.enabled = !fly;
+      controls.rotateSpeed = s.zoom;
       stars.position.copy(camera.position);
+      travellers.update(s.paused ? 0 : dt, s.belt && !s.real && !card);
 
       ambient.intensity = s.night;
       renderer.toneMappingExposure = s.exposure;
@@ -549,13 +593,14 @@ export default function SolarSystem() {
   if (info) {
     rows = [
       ["Diameter", `${Math.round(info.radius * 2).toLocaleString()} km`],
-      ["Mass", `${info.mass.toLocaleString()} × 10²⁴ kg`],
+      ["Mass", `${info.mass < 0.001 ? info.mass.toExponential(1) : info.mass.toLocaleString()} × 10²⁴ kg`],
       ["Gravity", `${info.g} m/s²`],
       ["Mean temperature", `${info.temp} °C`],
       ["Rotation", `${(Math.abs(info.hours) / 24).toFixed(2)} days${info.hours < 0 ? ", retrograde" : ""}`],
       ["Axial tilt", `${info.tilt}°`],
       ["Known moons", info.moons],
     ];
+    if (info.parent) rows.push(["Orbits", info.parent], ["One orbit", `${(360 / info.rate).toFixed(2)} days`], [`Distance from ${info.parent}`, `${info.km.toLocaleString()} km`]);
     if (info.el) {
       const r = planetAU(info.el, days).length();
       const a = info.el[0];
@@ -627,10 +672,11 @@ export default function SolarSystem() {
               <input type="checkbox" checked={ui[key]} onChange={(e) => set({ [key]: e.target.checked })} />{label}
             </label>
           ))}
-          {[["night", "Night light", 0, 1], ["exposure", "Exposure", 0.3, 2]].map(([key, label, min, max]) => (
+          {[["night", "Night light", 0, 1], ["exposure", "Exposure", 0.3, 2], ["zoom", "Sensitivity", 0.2, 2.5]].map(([key, label, min, max]) => (
             <label key={key} className="flex items-center gap-2">
               {label}
               <input type="range" min={min} max={max} step="0.01" value={ui[key]} className="w-24 accent-purple-400" onChange={(e) => set({ [key]: +e.target.value })} />
+              {key === "zoom" && <span className="w-9 text-purple-300">{ui.zoom.toFixed(1)}×</span>}
             </label>
           ))}
         </div>

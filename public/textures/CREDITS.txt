@@ -1,2 +1,0 @@
-Planet maps: Solar System Scope (solarsystemscope.com/textures), CC BY 4.0.
-8k_earth_daymap.jpg (4096 px wide, NASA Blue Marble) and the star sky: three-globe example images (github.com/vasturiano/three-globe).
