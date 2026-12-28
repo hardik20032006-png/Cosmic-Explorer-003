@@ -15,6 +15,7 @@ import DiscoveryDetails from "./pages/DiscoveryDetails";
 import Quiz from "./pages/Quiz";
 import Gallery from "./pages/Gallery";
 import SolarSystem from "./pages/SolarSystem";
+import SpaceKnowledge from "./pages/SpaceKnowledge";
 
 function App() {
   return (
@@ -84,6 +85,10 @@ function App() {
   element={<ScientistDetails />}
 />
 
+<Route
+  path="/knowledge"
+  element={<SpaceKnowledge />}
+/>
   
 
   <Route

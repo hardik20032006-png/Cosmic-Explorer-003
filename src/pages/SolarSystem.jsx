@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
-import { createTravellers, rockGeometry } from "./Travellers.js";
 
 const RAD = Math.PI / 180;
 const EPS = 23.4393 * RAD;
@@ -54,14 +53,29 @@ BODIES.push(
   moonOf("Jupiter", "Callisto", 2410.3, 0.108, 1.24, -139, 1882700, 21.571071177, 84.44459, 8544.5, 3.5)
 );
 
+// Real small worlds. Orbit: a (AU), e, inclination, node, perihelion argument, mean anomaly, epoch (days from J2000)
+const smallBody = (name, tex, radius, flat, ra, dec, hours, tilt, mass, g, temp, min, [a, e, i, node, argp, M, epoch], note) => {
+  const rate = 360 / (a ** 1.5 * 365.25), peri = node + argp;
+  return { ...body(name, tex, radius, flat, ra, dec, hours, tilt, mass, g, temp, 0,
+    [a, e, i, M - rate * epoch + peri, peri, node, 0, 0, 0, rate * 36525, 0, 0]), min, note, tp: epoch - M / rate };
+};
+BODIES.push(
+  smallBody("Ceres", "ceres.jpg", 469.7, 0.075, 291.43, 66.76, 9.07, 4, 0.000938, 0.28, -101, 0.19,
+    [2.767, 0.0789, 10.59, 80.25, 73.42, 60.08, 8655.5], "A dwarf planet and the largest object in the asteroid belt. NASA's Dawn spacecraft orbited it from 2015."),
+  smallBody("Vesta", "vesta.jpg", 262.7, 0.22, 309.03, 42.23, 5.342, 29, 0.000259, 0.25, null, 0.15,
+    [2.362, 0.0894, 7.14, 103.71, 151.66, 169.35, 8655.5], "One of the largest asteroids, with a giant crater near its south pole. Dawn orbited it in 2011 and 2012."),
+  smallBody("Halley", null, 5.5, 0.45, 0, 90, 52.8, null, 2.2e-10, 0.0005, null, 0.15,
+    [17.834, 0.96714, 162.26, 58.42, 111.33, 0, -5074.04], "Halley's Comet returns about every 76 years. It was last closest to the Sun in 1986 and is due again in 2061.")
+);
+
 // Ecliptic coordinates to three.js (y is up)
 const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
 function planetAU(el, d) {
   const [a, e, I, L, peri, node] = el.slice(0, 6).map((v, i) => v + (el[i + 6] * d) / 36525);
-  const M = ((L - peri) % 360) * RAD;
-  let E = M;
-  for (let i = 0; i < 6; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const M = ((((L - peri) % 360) + 360) % 360) * RAD;
+  let E = e > 0.8 ? Math.PI : M;
+  for (let i = 0; i < (e > 0.8 ? 30 : 6); i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
   const x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E);
   const w = (peri - node) * RAD, O = node * RAD, i = I * RAD;
   const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(O), sO = Math.sin(O), ci = Math.cos(i);
@@ -97,6 +111,98 @@ function moonAt(b, tilt, d, real) {
 
 const SPEEDS = [["Real time", 1 / 86400], ["1 minute/s", 1 / 1440], ["1 hour/s", 1 / 24], ["1 day/s", 1], ["10 days/s", 10], ["1 month/s", 30.4], ["1 year/s", 365.25]];
 
+// Lumpy shape for small moons and passing rocks
+function rockGeometry() {
+  const geo = new THREE.SphereGeometry(1, 32, 24);
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    v.multiplyScalar(1 + 0.18 * Math.sin(3 * v.x + 1) * Math.sin(4 * v.y) + 0.12 * Math.sin(5 * v.z + 2 * v.x));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Decorative comets and asteroids that swing past the Sun on curved paths
+function createTravellers(scene) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext("2d");
+  const fade = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  fade.addColorStop(0, "rgba(255,255,255,1)");
+  fade.addColorStop(1, "rgba(120,190,255,0)");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 64, 64);
+  const glow = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), blending: THREE.AdditiveBlending, depthWrite: false });
+  const rock = rockGeometry();
+  const stone = new THREE.MeshStandardMaterial({ color: 0x8a8078, roughness: 1 });
+  const random = (size) => (Math.random() - 0.5) * size;
+  const TAIL = 120;
+
+  function launch(t) {
+    const angle = Math.random() * Math.PI * 2;
+    t.pos.set(Math.cos(angle) * 200, random(40), Math.sin(angle) * 200);
+    t.vel.set(random(120), random(10), random(120)).sub(t.pos).setLength(t.comet ? 10 + Math.random() * 6 : 5 + Math.random() * 7);
+  }
+
+  const things = Array.from({ length: 36 }, (_, i) => {
+    const t = { comet: i < 6, pos: new THREE.Vector3(), vel: new THREE.Vector3() };
+    if (t.comet) {
+      t.obj = new THREE.Group();
+      const head = new THREE.Sprite(glow);
+      head.scale.setScalar(3);
+      const geo = new THREE.BufferGeometry();
+      const colors = new Float32Array(TAIL * 3);
+      for (let j = 0; j < TAIL; j++) colors.set([0.5, 0.75, 1].map((c) => c * (1 - j / TAIL)), j * 3);
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(TAIL * 3), 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      t.tail = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2.5, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      t.tail.frustumCulled = false;
+      t.jitter = Array.from({ length: TAIL }, () => new THREE.Vector3(random(0.2), random(0.2), random(0.2)));
+      t.obj.add(head, t.tail);
+    } else {
+      t.obj = new THREE.Mesh(rock, stone);
+      t.obj.scale.setScalar(0.15 + Math.random() * 0.35);
+    }
+    launch(t);
+    t.pos.addScaledVector(t.vel, Math.random() * 30); // already on their way
+    root.add(t.obj);
+    return t;
+  });
+
+  const away = new THREE.Vector3(), point = new THREE.Vector3();
+  return {
+    update(dt, show) {
+      root.visible = show;
+      if (!show) return;
+      things.forEach((t) => {
+        const r = t.pos.length();
+        t.vel.addScaledVector(t.pos, (-1500 * dt) / (r * r * r)); // the Sun's pull
+        t.pos.addScaledVector(t.vel, dt);
+        if (r > 240 || r < 7) launch(t);
+        t.obj.position.copy(t.pos);
+        if (!t.comet) {
+          t.obj.rotation.x += dt * 0.7;
+          t.obj.rotation.y += dt * 0.4;
+          return;
+        }
+        // Comet tails always point away from the Sun and grow near it
+        away.copy(t.pos).normalize();
+        const length = THREE.MathUtils.clamp(900 / r, 6, 35);
+        const attr = t.tail.geometry.attributes.position;
+        t.jitter.forEach((j, k) => {
+          point.copy(away).add(j).multiplyScalar((k / TAIL) * length);
+          attr.setXYZ(k, point.x, point.y, point.z);
+        });
+        attr.needsUpdate = true;
+      });
+    },
+  };
+}
+
 export default function SolarSystem() {
   const mountRef = useRef(null);
   const sim = useRef({ d: nowDays() });
@@ -106,6 +212,7 @@ export default function SolarSystem() {
   const [missing, setMissing] = useState([]);
   const [days, setDays] = useState(sim.current.d);
   const dateRef = useRef(null);
+  const [showSettings, setShowSettings] = useState(false);
   useEffect(() => {
     const el = dateRef.current;
     if (el && document.activeElement !== el) el.value = new Date(J2000 + days * 864e5).toISOString().slice(0, 10);
@@ -183,7 +290,7 @@ export default function SolarSystem() {
       });
 
     // Sharper maps are loaded only for the body you are viewing, to save graphics memory
-    const hiPrefix = (name) => /uranus|neptune|pluto|io|europa|ganymede|callisto|phobos|deimos/.test(name) ? null : name.startsWith("venus") ? "4k_" : "8k_";
+    const hiPrefix = (name) => /uranus|neptune|ceres|vesta|pluto|io|europa|ganymede|callisto|phobos|deimos/.test(name) ? null : name.startsWith("venus") ? "4k_" : "8k_";
     const upgrade = (item) => item.slots.forEach((m) => {
       const prefix = hiPrefix(m.name);
       if (!prefix || m.hi || m.loading) return;
@@ -245,7 +352,7 @@ export default function SolarSystem() {
       const material = b.name === "Sun"
         ? new THREE.MeshBasicMaterial({ color: 0xffa52e })
         : new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 1, metalness: 0 });
-      const mesh = new THREE.Mesh(b.parent && b.radius < 20 ? rock : sphere, material);
+      const mesh = new THREE.Mesh(b.radius < 20 ? rock : sphere, material);
       mesh.userData.name = b.name;
       const slots = [];
       const slot = (name, apply, color = true) => {
@@ -253,7 +360,7 @@ export default function SolarSystem() {
         slots.push(m);
         load(`2k_${name}`, (t) => { m.base = t; if (!m.hi) apply(t); }, color);
       };
-      slot(b.tex, (t) => {
+      if (b.tex) slot(b.tex, (t) => {
         material.map = t;
         if (["Mercury", "Moon", "Mars"].includes(b.name)) { material.bumpMap = t; material.bumpScale = 1.5; }
         material.color.set(0xffffff);
@@ -313,6 +420,34 @@ export default function SolarSystem() {
         item.extras.push([ring, 1]);
       }
 
+      if (b.name === "Halley") {
+        material.color.set(0x6d655e);
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const g = c.getContext("2d");
+        const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        fade.addColorStop(0, "rgba(255,255,255,1)");
+        fade.addColorStop(1, "rgba(150,200,255,0)");
+        g.fillStyle = fade;
+        g.fillRect(0, 0, 64, 64);
+        const soft = new THREE.CanvasTexture(c);
+        const glow = { map: soft, color: 0x9fd0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+        // coma: the hazy cloud around the nucleus
+        const coma = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, opacity: 0.45 }));
+        group.add(coma);
+        item.coma = coma;
+        item.extras.push([coma, 6]);
+        // tail: dense near the head, spreading and thinning further out
+        const points = Array.from({ length: 1500 }, () => {
+          const f = Math.random() ** 1.7, spread = () => (Math.random() - 0.5) * (0.03 + 0.16 * f);
+          return new THREE.Vector3(f, spread(), spread());
+        });
+        item.tail = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points),
+          new THREE.PointsMaterial({ ...glow, size: 7, sizeAttenuation: false, opacity: 0.3 }));
+        item.tail.frustumCulled = false;
+        group.add(item.tail);
+      }
+
       const el = document.createElement("button");
       el.textContent = b.name;
       el.style.cssText = "pointer-events:auto;color:#cbd5e1;font-size:11px;transform-origin:center;padding:2px 6px;margin-top:-18px;cursor:pointer";
@@ -343,7 +478,9 @@ export default function SolarSystem() {
         if (!orbit) return;
         const n = b.name === "Moon" ? 180 : 720;
         const points = Array.from({ length: n + 1 }, (_, k) => {
-          const d = s.d + (k / n) * periodDays(b);
+          const E = (k / n) * Math.PI * 2;
+          const d = b.tp === undefined ? s.d + (k / n) * periodDays(b)
+            : b.tp + ((E - b.el[1] * Math.sin(E)) / (Math.PI * 2)) * periodDays(b);
           if (b.parent) return moonAt(b, tilt, d, s.real);
           return b.name === "Moon" ? placeMoon(moonKm(d), s.real) : place(planetAU(b.el, d), s.real);
         });
@@ -417,7 +554,10 @@ export default function SolarSystem() {
       const toDir = name === "Sun" ? camera.position.clone().sub(controls.target).normalize()
         : pos.clone().normalize().negate().add(new THREE.Vector3(0.6, 0.35, 0.4)).normalize();
       controls.enablePan = false;
-      travel(pos, toDir, sizeOf(focused.b, s.real) * (name === "Saturn" ? 8 : 4.5));
+      // view Halley from the side, so its tail is visible
+      if (name === "Halley") toDir.crossVectors(pos, new THREE.Vector3(0, 1, 0)).normalize()
+        .addScaledVector(pos.clone().normalize(), -0.4).add(new THREE.Vector3(0, 0.3, 0)).normalize();
+      travel(pos, toDir, sizeOf(focused.b, s.real) * (name === "Saturn" ? 8 : name === "Halley" ? 14 : 4.5));
     };
     api.current.overview = () => {
       downgrade(focused);
@@ -493,6 +633,15 @@ export default function SolarSystem() {
         if (orbit) orbit.visible = s.orbits && item.near;
         label.visible = item.near && s.labels && card !== b.name && (b.name !== "Moon" || camera.position.distanceTo(earthPos) < (s.real ? 3 : 25));
       });
+
+      // Halley's tail points away from the Sun. Normal view always shows it; True scale only near the Sun, as in reality
+      const comet = byName.Halley;
+      const sunDistance = planetAU(comet.b.el, s.d).length();
+      comet.tail.visible = comet.coma.visible = !s.real || sunDistance < 5;
+      if (comet.tail.visible) {
+        comet.tail.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), comet.group.position.clone().normalize());
+        comet.tail.scale.setScalar(s.real ? (5 - sunDistance) * 8 : Math.max(3, (5 - sunDistance) * 3));
+      }
 
       belt.visible = s.belt;
       if (rescaled) beltAt = -1e9;
@@ -600,6 +749,8 @@ export default function SolarSystem() {
       ["Axial tilt", `${info.tilt}°`],
       ["Known moons", info.moons],
     ];
+    // skip figures that are not well defined for small bodies
+    rows = rows.filter(([k]) => !(k === "Mean temperature" && info.temp === null) && !(k === "Axial tilt" && info.tilt === null));
     if (info.parent) rows.push(["Orbits", info.parent], ["One orbit", `${(360 / info.rate).toFixed(2)} days`], [`Distance from ${info.parent}`, `${info.km.toLocaleString()} km`]);
     if (info.el) {
       const r = planetAU(info.el, days).length();
@@ -647,10 +798,21 @@ export default function SolarSystem() {
               <span className="text-right">{v}</span>
             </div>
           ))}
+          {info.note && <p className="mt-3 rounded-lg bg-white/5 p-3 leading-6 text-slate-300">{info.note}</p>}
         </div>
       )}
 
-      <div className={`${panel} absolute bottom-3 left-3 right-3 space-y-2 p-3 text-sm`}>
+      {!showSettings && (
+        <button aria-label="Show settings" title="Settings" onClick={() => setShowSettings(true)}
+          className={`${panel} absolute bottom-5 right-5 p-3 text-slate-200 hover:bg-white/10`}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+            <circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" />
+          </svg>
+        </button>
+      )}
+
+      <div className={`${panel} ${showSettings ? "" : "hidden"} absolute bottom-3 left-3 right-3 space-y-2 p-3 text-sm`}>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button className={btn} onClick={() => api.current.overview()}>Overview</button>
           <button className={btn} onClick={() => set({ paused: !ui.paused })}>{ui.paused ? "Play" : "Pause"}</button>
@@ -679,6 +841,7 @@ export default function SolarSystem() {
               {key === "zoom" && <span className="w-9 text-purple-300">{ui.zoom.toFixed(1)}×</span>}
             </label>
           ))}
+          <button className={btn} onClick={() => setShowSettings(false)}>Minimize</button>
         </div>
       </div>
     </div>

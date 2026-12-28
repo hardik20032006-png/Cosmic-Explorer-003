@@ -1,7 +1,13 @@
 
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useRef, useState } from "react";
+
 import spaceSound from "../assets/space-sound.mp3";
+import { knowledgeCategories } from "../data/knowledgeCategories";
+
+// ============================================
+// SPACE MUSIC LIBRARY
+// ============================================
 
 const spaceSounds = [
   {
@@ -26,22 +32,54 @@ const spaceSounds = [
   },
 ];
 
+// ============================================
+// SIDEBAR COMPONENT
+// ============================================
+
 export default function Sidebar() {
   const audioRef = useRef(null);
+
+  const { pathname } = useLocation();
+
+  // Music states
   const [volume, setVolume] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedSound, setSelectedSound] = useState(0);
   const [soundMenuOpen, setSoundMenuOpen] = useState(false);
 
-  const playSelectedSound = async (index) => {
+  // ==========================================
+  // SPACE KNOWLEDGE ACTIVE STATE
+  // ==========================================
+
+  const knowledgeActive =
+    pathname === "/knowledge" ||
+    knowledgeCategories.some(({ path }) => {
+      return (
+        pathname === path ||
+        pathname.startsWith(`${path}/`)
+      );
+    });
+
+  // ==========================================
+  // PLAY SELECTED SPACE SOUND
+  // ==========================================
+
+  const playSelectedSound = async (
+    index,
+    requestedVolume = volume
+  ) => {
     const audio = audioRef.current;
     const sound = spaceSounds[index];
 
     if (!audio || !sound) return;
 
-    const newVolume = Math.max(volume, 80);
+    // Use selected volume.
+    // If volume is zero, start at 80%.
+    const newVolume =
+      requestedVolume > 0 ? requestedVolume : 80;
 
     try {
+      // Change audio source when another song is selected.
       if (audio.dataset.soundUrl !== sound.url) {
         audio.src = sound.url;
         audio.dataset.soundUrl = sound.url;
@@ -62,6 +100,10 @@ export default function Sidebar() {
     }
   };
 
+  // ==========================================
+  // PLAY / PAUSE MUSIC
+  // ==========================================
+
   const toggleSound = async () => {
     const audio = audioRef.current;
 
@@ -75,201 +117,147 @@ export default function Sidebar() {
     }
   };
 
+  // ==========================================
+  // VOLUME CONTROL
+  // ==========================================
+
   const handleVolumeChange = async (event) => {
     const newVolume = Number(event.target.value);
 
     setVolume(newVolume);
 
-    if (!audioRef.current) return;
+    const audio = audioRef.current;
 
-    audioRef.current.volume = newVolume / 100;
+    if (!audio) return;
+
+    audio.volume = newVolume / 100;
 
     if (newVolume === 0) {
-      audioRef.current.pause();
+      audio.pause();
       setIsPlaying(false);
     } else if (!isPlaying) {
-      await playSelectedSound(selectedSound);
+      await playSelectedSound(selectedSound, newVolume);
     }
   };
 
+  // ==========================================
+  // SIDEBAR NAVIGATION ITEM STYLE
+  // ==========================================
+
+  const navLinkClass = ({ isActive }) =>
+    `flex items-center px-3 py-3 rounded-lg cursor-pointer transition-colors duration-200 ${
+      isActive
+        ? "bg-[#6142BF] text-white"
+        : "text-gray-300 hover:bg-[#1D2949]"
+    }`;
+
+  // ==========================================
+  // COMPONENT UI
+  // ==========================================
+
   return (
-    <aside className="w-1/5 bg-[#0E1A2B] min-h-[calc(100vh-4rem)] py-4 px-4 flex flex-col">
+    <aside className="w-1/5 shrink-0 bg-[#0E1A2B] min-h-[calc(100vh-4rem)] py-4 px-4 flex flex-col">
+
+      {/* ====================================
+          MAIN NAVIGATION
+      ==================================== */}
+
       <nav>
         <ul className="space-y-1">
-          {/* Explore */}
+
+          {/* EXPLORE */}
+
           <li>
             <NavLink
               to="/explore"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
+              className={navLinkClass}
             >
               <span className="mr-3 text-lg">🔭</span>
               <span className="text-lg">Explore</span>
             </NavLink>
           </li>
 
-          {/* Solar System */}
+          {/* SOLAR SYSTEM */}
+
           <li>
             <NavLink
               to="/solar-system"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
+              className={navLinkClass}
             >
               <span className="mr-3 text-lg">☀️</span>
               <span className="text-lg">Solar System</span>
             </NavLink>
           </li>
 
-          {/* Space Missions */}
+          {/* SPACE KNOWLEDGE */}
+
           <li>
             <NavLink
-              to="/space-missions"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
+              to="/knowledge"
+              className={() =>
+                `flex items-center px-3 py-3 rounded-lg cursor-pointer transition-colors duration-200 ${
+                  knowledgeActive
                     ? "bg-[#6142BF] text-white"
                     : "text-gray-300 hover:bg-[#1D2949]"
                 }`
               }
             >
-              <span className="mr-3 text-lg">🚀</span>
-              <span className="text-lg">Space Missions</span>
+              <span className="mr-3 text-lg">📚</span>
+              <span className="text-lg">
+                Space Knowledge
+              </span>
             </NavLink>
           </li>
 
-          {/* Discoveries */}
-          <li>
-            <NavLink
-              to="/discoveries"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
-            >
-              <span className="mr-3 text-lg">💡</span>
-              <span className="text-lg">Discoveries</span>
-            </NavLink>
-          </li>
+          {/* QUIZ */}
 
-          {/* Achievements */}
-          <li>
-            <NavLink
-              to="/achievements"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
-            >
-              <span className="mr-3 text-lg">🏆</span>
-              <span className="text-lg">Achievements</span>
-            </NavLink>
-          </li>
-
-          {/* Theories */}
-          <li>
-            <NavLink
-              to="/theories"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
-            >
-              <span className="mr-3 text-lg">📖</span>
-              <span className="text-lg">Theories</span>
-            </NavLink>
-          </li>
-
-          {/* Scientists */}
-          <li>
-            <NavLink
-              to="/scientists"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
-            >
-              <span className="mr-3 text-lg">👨‍🔬</span>
-              <span className="text-lg">Scientists</span>
-            </NavLink>
-          </li>
-
-          {/* Quiz */}
           <li>
             <NavLink
               to="/quiz"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
+              className={navLinkClass}
             >
               <span className="mr-3 text-lg">🧠</span>
               <span className="text-lg">Quiz</span>
             </NavLink>
           </li>
 
-          {/* Facts */}
+          {/* FACTS */}
+
           <li>
             <NavLink
               to="/Facts"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
+              className={navLinkClass}
             >
               <span className="mr-3 text-lg">☝️</span>
               <span className="text-lg">Facts</span>
             </NavLink>
           </li>
 
-          {/* Gallery */}
+          {/* GALLERY */}
+
           <li>
             <NavLink
               to="/Galary"
-              className={({ isActive }) =>
-                `flex items-center px-3 py-3 rounded-lg cursor-pointer ${
-                  isActive
-                    ? "bg-[#6142BF] text-white"
-                    : "text-gray-300 hover:bg-[#1D2949]"
-                }`
-              }
+              className={navLinkClass}
             >
-              <span className="mr-3 text-lg">☝️</span>
-              <span className="text-lg">Galary & Wallpaper</span>
+              <span className="mr-3 text-lg">🌌</span>
+              <span className="text-lg">
+                Galaxy & Wallpaper
+              </span>
             </NavLink>
           </li>
+
         </ul>
       </nav>
 
-      {/* Space Sound */}
+      {/* ====================================
+          SPACE MUSIC PLAYER
+      ==================================== */}
+
       <div className="mt-auto pb-2">
+
+        {/* AUDIO ELEMENT */}
+
         <audio
           ref={audioRef}
           src={spaceSound}
@@ -279,23 +267,41 @@ export default function Sidebar() {
         />
 
         <div className="mt-4 px-3 pb-3 space-y-3">
-          {/* Sound Library */}
+
+          {/* MUSIC LIBRARY DROPDOWN */}
+
           <div className="relative">
+
             <button
               type="button"
-              onClick={() => setSoundMenuOpen((open) => !open)}
+              onClick={() =>
+                setSoundMenuOpen((open) => !open)
+              }
               aria-expanded={soundMenuOpen}
+              aria-label="Select space music"
               className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#293952] bg-[#111d30] px-2 py-2 text-sm text-gray-200 transition hover:border-[#6142BF]"
             >
+
               <span className="truncate">
-                🎵 {soundMenuOpen ? "Sound Songs" : spaceSounds[selectedSound].name}
+                🎵{" "}
+                {soundMenuOpen
+                  ? "Sound Songs"
+                  : spaceSounds[selectedSound].name}
               </span>
-              <span className="shrink-0">{soundMenuOpen ? "▴" : "▾"}</span>
+
+              <span className="shrink-0">
+                {soundMenuOpen ? "▴" : "▾"}
+              </span>
+
             </button>
+
+            {/* DROPDOWN OPTIONS */}
 
             {soundMenuOpen && (
               <div className="absolute bottom-full left-0 z-50 mb-2 max-h-48 w-full overflow-y-auto rounded-lg border border-[#293952] bg-[#0E1A2B] p-1 shadow-xl">
+
                 {spaceSounds.map((sound, index) => (
+
                   <button
                     key={sound.name}
                     type="button"
@@ -309,21 +315,36 @@ export default function Sidebar() {
                         : "text-gray-300 hover:bg-[#1D2949]"
                     }`}
                   >
+
                     <span>{sound.emoji}</span>
-                    <span className="min-w-0 flex-1 truncate">{sound.name}</span>
-                    {selectedSound === index && <span>✓</span>}
+
+                    <span className="min-w-0 flex-1 truncate">
+                      {sound.name}
+                    </span>
+
+                    {selectedSound === index && (
+                      <span>✓</span>
+                    )}
+
                   </button>
+
                 ))}
+
               </div>
             )}
+
           </div>
 
-          {/* Speaker + Volume Slider */}
+          {/* PLAY / PAUSE AND VOLUME SLIDER */}
+
           <div className="flex items-center gap-3">
+
             <button
               type="button"
               onClick={toggleSound}
-              aria-label={isPlaying ? "Pause sound" : "Play sound"}
+              aria-label={
+                isPlaying ? "Pause sound" : "Play sound"
+              }
               className="text-xl text-white transition hover:text-[#6142BF]"
             >
               {isPlaying && volume > 0 ? "🔊" : "🔇"}
@@ -338,15 +359,27 @@ export default function Sidebar() {
               aria-label="Volume"
               className="flex-1 cursor-pointer accent-[#6142BF]"
             />
+
           </div>
 
-          {/* Volume Value */}
-            <div className="flex justify-between -mt-2 pb-2">
-            <span className="text-sm text-gray-300">Volume</span>
-            <span className="text-sm text-gray-300">{volume}%</span>
+          {/* VOLUME VALUE */}
+
+          <div className="flex justify-between -mt-2 pb-2">
+
+            <span className="text-sm text-gray-300">
+              Volume
+            </span>
+
+            <span className="text-sm text-gray-300">
+              {volume}%
+            </span>
+
           </div>
+
         </div>
+
       </div>
+
     </aside>
   );
 }

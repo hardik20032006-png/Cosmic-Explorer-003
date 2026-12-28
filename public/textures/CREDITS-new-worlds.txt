@@ -1,0 +1,6 @@
+Maps from github.com/CelestiaProject/CelestiaContent (resized).
+Io: ItzImcool, AstroChara, NASA/JPL et al., CC BY 4.0
+Ganymede: A. Anpilogov, NASA/JPL, B. Jonsson et al., CC BY 3.0
+Phobos: A. Anpilogov, P. Stooke (NASA PDS), CC BY 3.0
+Deimos: P. Stooke (NASA PDS), CC0
+Europa (John van Vliet), Callisto (Askaniy), Pluto (USGS/NASA composite): no per-file licence found; confirm before publishing.
