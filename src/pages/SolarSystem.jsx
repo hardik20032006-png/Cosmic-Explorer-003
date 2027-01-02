@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { Link } from "react-router-dom";
 
 const RAD = Math.PI / 180;
 const EPS = 23.4393 * RAD;
@@ -42,7 +43,7 @@ BODIES.push(body("Pluto", "pluto.jpg", 1188.3, 0, 132.99, -6.16, 153.29, 122.5, 
 // Moons: distance km, degrees per day, starting angle, days offset, display orbit (in parent radii)
 const moonOf = (parent, name, radius, mass, g, temp, km, rate, L0, t0, orbitR, min = 0) => {
   const host = BODIES.find((b) => b.name === parent);
-  return { ...body(name, `${name.toLowerCase()}.jpg`, radius, name === "Phobos" ? 0.25 : 0, host.ra, host.dec, 8640 / rate, 0, mass, g, temp, 0), parent, host, km, rate, L0, t0, orbitR, min };
+  return { ...body(name, `${name.toLowerCase()}.jpg`, radius, name === "Phobos" ? 0.25 : 0, host.ra, host.dec, Math.abs(8640 / rate), 0, mass, g, temp, 0), parent, host, km, rate, L0, t0, orbitR, min };
 };
 BODIES.push(
   moonOf("Mars", "Phobos", 11.3, 1.07e-8, 0.0057, -40, 9376, 1128.844, 35, 0, 1.8, 0.09),
@@ -67,6 +68,39 @@ BODIES.push(
   smallBody("Halley", null, 5.5, 0.45, 0, 90, 52.8, null, 2.2e-10, 0.0005, null, 0.15,
     [17.834, 0.96714, 162.26, 58.42, 111.33, 0, -5074.04], "Halley's Comet returns about every 76 years. It was last closest to the Sun in 1986 and is due again in 2061.")
 );
+
+// More moons: [parent, name, radius, mass, gravity, °C, orbit km, days (minus = backwards), display orbit]
+[["Saturn","Mimas",198.2,3.75e-5,0.064,-209,185540,0.942422,2.7],["Saturn","Enceladus",252.1,1.08e-4,0.113,-198,238040,1.370218,3],
+ ["Saturn","Tethys",531,6.17e-4,0.146,-187,294670,1.887802,3.35],["Saturn","Dione",561.4,1.1e-3,0.232,-186,377420,2.736916,3.75],
+ ["Saturn","Rhea",763.8,2.31e-3,0.264,-174,527070,4.518212,4.3],["Saturn","Titan",2574.7,0.1345,1.35,-179,1221870,15.945421,5.3],
+ ["Saturn","Iapetus",734.5,1.81e-3,0.223,-143,3560840,79.3215,7],["Uranus","Miranda",235.8,6.4e-5,0.079,-187,129900,-1.413479,1.7],
+ ["Uranus","Ariel",578.9,1.25e-3,0.27,-213,190900,-2.520379,2.1],["Uranus","Umbriel",584.7,1.28e-3,0.23,-198,266000,-4.144176,2.6],
+ ["Uranus","Titania",788.4,3.4e-3,0.37,-203,436300,-8.705867,3.3],["Uranus","Oberon",761.4,3.08e-3,0.35,-203,583500,-13.463234,4],
+ ["Neptune","Triton",1353.4,0.0214,0.78,-235,354760,-5.876854,2.4],["Pluto","Charon",606,1.59e-3,0.29,-220,19596,6.38723,3]]
+  .forEach(([parent, name, radius, mass, g, temp, km, days, orbitR], i) =>
+    BODIES.push(moonOf(parent, name, radius, mass, g, temp, km, 360 / days, (i * 67) % 360, 0, orbitR)));
+
+// More famous small bodies: [name, radius, mass, gravity, °C, rotation h, known moons, orbit, note]
+[["Eris",1163,0.0166,0.82,-231,379,1,[67.9,0.436,44,35.9,151.6,211,9455.5],"A distant dwarf planet almost as big as Pluto. Its discovery led to Pluto's reclassification."],
+ ["Haumea",780,0.004,0.4,-241,3.9,2,[43.1,0.195,28.2,122.1,239,223,9455.5],"An egg-shaped dwarf planet that spins once in under four hours."],
+ ["Makemake",715,0.0031,0.4,-239,22.8,1,[45.499,0.1604,29.0,79.44,296.07,140.1,0],"A reddish, icy dwarf planet beyond Neptune."],
+ ["Sedna",500,null,null,-261,10.3,0,[506.4,0.8496,11.93,144.4,311.28,357.59,0],"One of the most distant known worlds, on an orbit lasting about 11,000 years."],
+ ["Pallas",256,2.0e-4,0.21,null,7.8,0,[2.7701,0.2302,34.93,172.92,310.87,40.6,8655.5],"The third largest asteroid, on a steeply tilted orbit."],
+ ["Hygiea",217,8.7e-5,0.12,null,13.8,0,[3.1399,0.111,3.83,283.17,312.48,75.18,8655.5],"The fourth largest asteroid, very dark and nearly round."],
+ ["Psyche",111,2.3e-5,0.14,null,4.2,0,[2.9237,0.1342,3.1,150.03,229.41,243.16,8655.5],"A metal-rich asteroid, the target of NASA's Psyche mission."],
+ ["Encke",2.4,null,null,null,11,0,[2.2196,0.8483,11.47,334.28,187.05,222.67,8233.5],"A comet that returns every 3.3 years, one of the shortest periods known."],
+ ["Hale-Bopp",30,null,null,null,11.5,0,[177.43,0.995,89.29,282.73,130.41,3.878,8292.5],"The Great Comet of 1997, visible to the naked eye for about 18 months."]]
+  .forEach(([name, radius, mass, g, temp, hours, moons, orbit, note]) =>
+    BODIES.push({ ...smallBody(name, null, radius, name === "Haumea" ? 0.45 : 0, 0, 90, hours, null, mass, g, temp, 0.15, orbit, note), moons }));
+
+const COMETS = ["Halley", "Encke", "Hale-Bopp"];
+const typeOf = (b) => b.name === "Sun" ? "Star"
+  : b.name === "Moon" || b.parent ? "Moon"
+  : COMETS.includes(b.name) ? "Comet"
+  : ["Pluto", "Ceres", "Eris", "Haumea", "Makemake"].includes(b.name) ? "Dwarf planet"
+  : b.name === "Sedna" ? "Dwarf planet candidate"
+  : ["Vesta", "Pallas", "Hygiea", "Psyche"].includes(b.name) ? "Asteroid"
+  : "Planet";
 
 // Ecliptic coordinates to three.js (y is up)
 const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -98,7 +132,7 @@ function moonKm(d) {
 const sizeOf = (b, real) => real ? (b.radius / AU_KM) * 100 : b.name === "Sun" ? 5 : Math.max(0.7 * Math.sqrt(b.radius / 6371), b.min || 0);
 const place = (au, real) => au.multiplyScalar(real ? 100 : 30 / Math.sqrt(au.length() || 1));
 const placeMoon = (km, real) => real ? km.multiplyScalar(100 / AU_KM) : km.setLength(2);
-const periodDays = (b) => b.name === "Moon" ? 27.32166 : b.parent ? 360 / b.rate : (36525 * 360) / b.el[9];
+const periodDays = (b) => b.name === "Moon" ? 27.32166 : b.parent ? Math.abs(360 / b.rate) : (36525 * 360) / b.el[9];
 
 // A moon's position around its planet, in the planet's equator plane
 function moonAt(b, tilt, d, real) {
@@ -290,7 +324,7 @@ export default function SolarSystem() {
       });
 
     // Sharper maps are loaded only for the body you are viewing, to save graphics memory
-    const hiPrefix = (name) => /uranus|neptune|ceres|vesta|pluto|io|europa|ganymede|callisto|phobos|deimos/.test(name) ? null : name.startsWith("venus") ? "4k_" : "8k_";
+    const hiPrefix = (name) => !/^(sun|mercury|venus|earth|moon|mars|jupiter|saturn)/.test(name) ? null : name.startsWith("venus") ? "4k_" : "8k_";
     const upgrade = (item) => item.slots.forEach((m) => {
       const prefix = hiPrefix(m.name);
       if (!prefix || m.hi || m.loading) return;
@@ -420,7 +454,7 @@ export default function SolarSystem() {
         item.extras.push([ring, 1]);
       }
 
-      if (b.name === "Halley") {
+      if (COMETS.includes(b.name)) {
         material.color.set(0x6d655e);
         const c = document.createElement("canvas");
         c.width = c.height = 64;
@@ -437,14 +471,18 @@ export default function SolarSystem() {
         group.add(coma);
         item.coma = coma;
         item.extras.push([coma, 6]);
-        // tail: dense near the head, spreading and thinning further out
-        const points = Array.from({ length: 1500 }, () => {
-          const f = Math.random() ** 1.7, spread = () => (Math.random() - 0.5) * (0.03 + 0.16 * f);
-          return new THREE.Vector3(f, spread(), spread());
-        });
-        item.tail = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points),
-          new THREE.PointsMaterial({ ...glow, size: 7, sizeAttenuation: false, opacity: 0.3 }));
-        item.tail.frustumCulled = false;
+        // two classic tails: a straight blue gas tail and a curved, warmer dust tail
+        const tailOf = (color, width, bend) => {
+          const points = Array.from({ length: 1200 }, () => {
+            const f = Math.random() ** 1.7, spread = () => (Math.random() - 0.5) * (0.02 + width * f);
+            return new THREE.Vector3(f, spread(), bend * f * f + spread());
+          });
+          const tail = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points),
+            new THREE.PointsMaterial({ ...glow, color, size: 7, sizeAttenuation: false, opacity: 0.3 }));
+          tail.frustumCulled = false;
+          return tail;
+        };
+        item.tail = new THREE.Group().add(tailOf(0x6fb4ff, 0.08, 0), tailOf(0xffe2b0, 0.22, 0.45));
         group.add(item.tail);
       }
 
@@ -456,7 +494,7 @@ export default function SolarSystem() {
       group.add(item.label);
 
       if (b.name !== "Sun") {
-        item.orbit = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x53608a, transparent: true, opacity: 0.5 }));
+        item.orbit = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x53608a, transparent: true, opacity: b.tp === undefined ? 0.5 : 0.22 }));
         item.orbit.frustumCulled = false;
         scene.add(item.orbit);
       }
@@ -551,13 +589,14 @@ export default function SolarSystem() {
       startDist = Infinity;
       showCard(focused);
       const pos = focused.group.position;
+      BODIES.forEach((b) => (b.comet = COMETS.includes(b.name)));
       const toDir = name === "Sun" ? camera.position.clone().sub(controls.target).normalize()
         : pos.clone().normalize().negate().add(new THREE.Vector3(0.6, 0.35, 0.4)).normalize();
       controls.enablePan = false;
       // view Halley from the side, so its tail is visible
-      if (name === "Halley") toDir.crossVectors(pos, new THREE.Vector3(0, 1, 0)).normalize()
+      if (focused.b.comet) toDir.crossVectors(pos, new THREE.Vector3(0, 1, 0)).normalize()
         .addScaledVector(pos.clone().normalize(), -0.4).add(new THREE.Vector3(0, 0.3, 0)).normalize();
-      travel(pos, toDir, sizeOf(focused.b, s.real) * (name === "Saturn" ? 8 : name === "Halley" ? 14 : 4.5));
+      travel(pos, toDir, sizeOf(focused.b, s.real) * (name === "Saturn" ? 8 : focused.b.comet ? 14 : 4.5));
     };
     api.current.overview = () => {
       downgrade(focused);
@@ -634,14 +673,16 @@ export default function SolarSystem() {
         label.visible = item.near && s.labels && card !== b.name && (b.name !== "Moon" || camera.position.distanceTo(earthPos) < (s.real ? 3 : 25));
       });
 
-      // Halley's tail points away from the Sun. Normal view always shows it; True scale only near the Sun, as in reality
-      const comet = byName.Halley;
-      const sunDistance = planetAU(comet.b.el, s.d).length();
-      comet.tail.visible = comet.coma.visible = !s.real || sunDistance < 5;
-      if (comet.tail.visible) {
-        comet.tail.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), comet.group.position.clone().normalize());
-        comet.tail.scale.setScalar(s.real ? (5 - sunDistance) * 8 : Math.max(3, (5 - sunDistance) * 3));
-      }
+      // Comet tails point away from the Sun; the dust tail curves back along the path
+      items.forEach(({ b, group, tail }) => {
+        if (!tail) return;
+        const here = planetAU(b.el, s.d), sun = here.length(), r = sizeOf(b, s.real);
+        const away = group.position.clone().normalize();
+        const back = here.clone().sub(planetAU(b.el, s.d + 1)).projectOnPlane(away).normalize();
+        tail.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(away, back.clone().cross(away), back));
+        const far = camera.position.distanceTo(group.position) > r * 200;
+        tail.scale.setScalar(s.real && far && sun < 5 ? (5 - sun) * 6 : r * 25 * (1 + Math.max(0, 5 - sun) * 0.5));
+      });
 
       belt.visible = s.belt;
       if (rescaled) beltAt = -1e9;
@@ -685,20 +726,14 @@ export default function SolarSystem() {
           if (dist < r * 50) armed = true;
           if (dist < r * 15) { showCard(focused); upgrade(focused); }
           else if (dist > r * 20) showCard(null);
-          if ((armed && dist > r * 60) || dist > startDist * 1.3) {
+          // Zooming out stays centred on the object. Only a moon hands over to its planet, to avoid shaking
+          const planet = focused.b.parent || (focused.b.name === "Moon" ? "Earth" : null);
+          if (planet && dist > r * 60) {
             downgrade(focused);
-            showCard(null);
-            focused = null;
-            home = true;
-            controls.enablePan = true;
-            controls.minDistance = 0.5;
+            focused = byName[planet];
+            gap = controls.target.clone().sub(focused.group.position);
+            controls.minDistance = sizeOf(focused.b, s.real) * 1.15;
           }
-        } else if (home) {
-          // Glide back to the Sun after leaving a planet
-          const move = controls.target.clone().multiplyScalar(-ease);
-          camera.position.add(move);
-          controls.target.add(move);
-          if (controls.target.length() < 0.01) home = false;
         }
         if (zoomGoal) {
           const now = camera.position.distanceTo(controls.target);
@@ -741,17 +776,19 @@ export default function SolarSystem() {
   let rows = [];
   if (info) {
     rows = [
+      ["Type", typeOf(info)],
       ["Diameter", `${Math.round(info.radius * 2).toLocaleString()} km`],
-      ["Mass", `${info.mass < 0.001 ? info.mass.toExponential(1) : info.mass.toLocaleString()} × 10²⁴ kg`],
+      ["Mass", info.mass === null ? null : `${info.mass < 0.001 ? info.mass.toExponential(1) : info.mass.toLocaleString()} × 10²⁴ kg`],
       ["Gravity", `${info.g} m/s²`],
       ["Mean temperature", `${info.temp} °C`],
       ["Rotation", `${(Math.abs(info.hours) / 24).toFixed(2)} days${info.hours < 0 ? ", retrograde" : ""}`],
       ["Axial tilt", `${info.tilt}°`],
       ["Known moons", info.moons],
     ];
-    // skip figures that are not well defined for small bodies
+    // skip figures that are not known
+    rows = rows.filter(([, v]) => v !== null && !String(v).startsWith("null"));
     rows = rows.filter(([k]) => !(k === "Mean temperature" && info.temp === null) && !(k === "Axial tilt" && info.tilt === null));
-    if (info.parent) rows.push(["Orbits", info.parent], ["One orbit", `${(360 / info.rate).toFixed(2)} days`], [`Distance from ${info.parent}`, `${info.km.toLocaleString()} km`]);
+    if (info.parent) rows.push(["Orbits", info.parent], ["One orbit", `${Math.abs(360 / info.rate).toFixed(2)} days`], [`Distance from ${info.parent}`, `${info.km.toLocaleString()} km`]);
     if (info.el) {
       const r = planetAU(info.el, days).length();
       const a = info.el[0];
@@ -786,7 +823,7 @@ export default function SolarSystem() {
         </p>
       )}
 
-      {info && (
+            {info && (
         <div className={`${panel} absolute right-4 top-4 max-h-[60%] w-72 overflow-y-auto p-4 text-sm`}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-2xl font-semibold">{info.name}</h2>
@@ -799,8 +836,16 @@ export default function SolarSystem() {
             </div>
           ))}
           {info.note && <p className="mt-3 rounded-lg bg-white/5 p-3 leading-6 text-slate-300">{info.note}</p>}
+
+          <Link
+            to={`/solar-system/${info.name}`}
+            className="mt-3 block rounded-lg bg-[#6142BF] px-4 py-2 text-center hover:bg-purple-500"
+          >
+            More Information
+          </Link>
         </div>
       )}
+
 
       {!showSettings && (
         <button aria-label="Show settings" title="Settings" onClick={() => setShowSettings(true)}
